@@ -1,6 +1,6 @@
 {
   "index_schema": 1,
-  "generated": "2026-09-16T21:09:14.663Z",
+  "generated": "2026-11-29T22:26:36.816Z",
   "repo": "orchestra-manifests",
   "manufacturers": [
     {
@@ -674,6 +674,33 @@
           },
           "url": "manifests/shokz/shokz-openswim-pro.json",
           "sha256": "58a3287edb03d59ba404e9ef02594c2366921fa66503864e74d2c7c761a395bd"
+        }
+      ]
+    },
+    {
+      "slug": "sony",
+      "name": "Sony",
+      "devices": [
+        {
+          "id": "sony-wh-1000xm6",
+          "name": "Sony WH-1000XM6",
+          "device_type": "headphones",
+          "schema_version": 3,
+          "revision": 1,
+          "match": {
+            "name_regex": "(?i)^(?:Sony +)?WH-1000XM6$"
+          },
+          "transports": [
+            "sony_mdrv2"
+          ],
+          "platforms": [],
+          "counts": {
+            "capabilities": 2,
+            "injectable": 1,
+            "verified": 0
+          },
+          "url": "manifests/sony/sony-wh-1000xm6.json",
+          "sha256": "e34ae92543ed44618f2d23d4b5fc746511ad8db729d13ad9fd98bb5493a9e6a2"
         }
       ]
     }

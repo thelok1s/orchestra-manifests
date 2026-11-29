@@ -75,14 +75,14 @@ A map of named channel objects. Each key is a short slug (e.g. `"rfcomm-main"`).
 
 | field | meaning |
 |---|---|
-| `transport` | `"rfcomm"` (active), `"ble_gatt"` or `"aacp"` (reserved slots, not yet driven). |
+| `transport` | `"rfcomm"` (active), `"sony_mdrv2"` (Sony MDR v2 over Classic RFCOMM), `"ble_gatt"` or `"aacp"` (reserved slots, not yet driven). |
 | `uuid` | Service UUID for RFCOMM `createInsecureRfcommSocketToServiceRecord`. |
 | `secure` | `false` = insecure RFCOMM (standard for Soundcore). |
 | `protocol` | Framing/codec descriptor. See below. |
 
 ### protocol (soundcore_v1)
 
-The only protocol currently implemented is `soundcore_v1`:
+The `soundcore_v1` codec uses the following framing:
 
 - **Framing**: host→device: `08 ee 00 00 00 <cmd:2> <len:2 LE total> <payload…> <crc>`;
   device→host: `09 ff 00 00 01 <cmd:2> <len:2 LE> <payload…> <crc>`.
@@ -93,6 +93,18 @@ The only protocol currently implemented is `soundcore_v1`:
 Only `rfcomm` channels with `framing: soundcore_v1` are driven today. `ble_gatt` and `aacp`
 are reserved transport slots for future expansion; a function that names one of those channels
 will gracefully degrade (see [graceful degrade](#graceful-degrade)).
+
+### protocol (sony_mdrv2)
+
+Sony MDR v2 uses a Classic RFCOMM socket. Declare both `transport` and
+`protocol.framing` as `sony_mdrv2` so app versions without this codec skip the
+channel. Put the service UUID in the channel. The UUID is shared across several
+Sony devices, so match the model by its Classic Bluetooth name.
+
+The WH-1000XM6 noise control reads `6619` and expects `6719`. The engine makes the
+`6819` write using the current mode report and confirms it with a `6919` notice.
+The option IDs are `anc`, `transparency` (Ambient sound), and `off`. Its single
+battery uses `2200` and expects `2300` with a percentage and charging flag.
 
 ---
 
