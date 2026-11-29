@@ -103,8 +103,16 @@ Sony devices, so match the model by its Classic Bluetooth name.
 
 The WH-1000XM6 noise control reads `6619` and expects `6719`. The engine makes the
 `6819` write using the current mode report and confirms it with a `6919` notice.
-The option IDs are `anc`, `transparency` (Ambient sound), and `off`. Its single
-battery uses `2200` and expects `2300` with a percentage and charging flag.
+The option IDs are `anc`, `transparency` (Ambient sound), and `off`.
+
+Other Sony controls are plain parameters. `read.command` is the GET (e.g. `f601`),
+`read.response_command` the reply prefix (`f701`), and `read.state_byte_index` the value
+byte; a negative index means the last byte. `read.value_map` maps that byte to an option
+id, or to `on` / `off` for a toggle. `set.command` is the SET (`f801`). With
+`set.payload_template`, the payload is the SET command followed by the template, where
+`{value}` is the new byte (`"{value}00"`). Without a template, the engine echoes the
+current reply with only the value byte changed, so the other fields go back untouched.
+A write counts as applied only when a read-back shows the new value.
 
 ---
 
