@@ -77,6 +77,7 @@ export function buildIndex(repoRoot, opts = {}) {
       device_type: m.device_type || 'headphones', // form-factor icon; default when a manifest omits it
       schema_version: m.schema_version,
       revision: m.revision,
+      name_regex: m.match?.name_regex ?? null,
       match: m.match,
       transports: [...new Set(Object.values(m.channels).map(c => c.transport))],
       platforms: m.platforms ? Object.keys(m.platforms) : [],

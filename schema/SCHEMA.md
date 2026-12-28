@@ -1,4 +1,4 @@
-# Orchestra device manifest schema (v3)
+# Orchestra device manifest schema (v3–v4)
 
 A device manifest is a JSON file that tells the Orchestra app (a) how to recognise a
 Bluetooth device, (b) which transport/protocol channel to open, (c) every capability the
@@ -6,14 +6,21 @@ device exposes and how to map it to a native Android preference, and (d) which R
 injection bindings to use when hooking the system UI. The app reads manifests at runtime
 from the cloud index (refreshed on a TTL) and from a local sideload if present.
 
+> **Supported schema_version range: [3, 4].** Manifests outside that range are ignored entirely.
+
 > **v3 vs v2.** v2 used a flat `transport`/`protocol` pair at device level. v3 replaces
 > them with a named `channels` map + `default_channel`, so a single manifest can declare
 > multiple transport/protocol bundles and individual functions can opt into a specific one.
 > v3 also adds a monotonic `revision` counter (bump on **any** content edit), a
-> `revision_date`, and an optional `platforms` block for per-ROM injection bindings. The
-> app enforces a supported schema_version range ([3, 4] as of this writing — v4 adds the
-> `battery`/`level`/`text` function types and in-app control surfaces); manifests outside
-> that range are ignored entirely.
+> `revision_date`, and an optional `platforms` block for per-ROM injection bindings.
+
+> **v4 vs v3.** v4 introduces the `aacp` transport, driven by the app's `AacpEngine` using
+> `protocol.framing: "aap_v1"` (Apple Accessory Protocol over L2CAP). The channel may
+> declare a `psm` integer (e.g. `4097` = 0x1001) which is declarative metadata; the
+> actual PSM, UUID, and framing constants live inside `AacpEngine`. For `aacp` functions,
+> `read` uses a push model: the engine listens for inbound AAP notifications and the
+> manifest supplies `notify_opcode` + `value_map` (rather than a polled `command`) to
+> map the device-reported byte to an option id. All other v3 fields are unchanged.
 
 ---
 
@@ -75,8 +82,9 @@ A map of named channel objects. Each key is a short slug (e.g. `"rfcomm-main"`).
 
 | field | meaning |
 |---|---|
-| `transport` | `"rfcomm"` (active), `"sony_mdrv2"` (Sony MDR v2 over Classic RFCOMM), `"ble_gatt"` or `"aacp"` (reserved slots, not yet driven). |
+| `transport` | `"rfcomm"` (active), `"sony_mdrv2"` (Sony MDR v2 over Classic RFCOMM), `"aacp"` (Apple AAP, v4+), `"ble_gatt"` (reserved). |
 | `uuid` | Service UUID for RFCOMM `createInsecureRfcommSocketToServiceRecord`. |
+| `psm` | L2CAP PSM for `aacp` channels (e.g. `4097` = 0x1001). Declarative; the engine holds the constant. |
 | `secure` | `false` = insecure RFCOMM (standard for Soundcore). |
 | `protocol` | Framing/codec descriptor. See below. |
 
@@ -90,9 +98,9 @@ The `soundcore_v1` codec uses the following framing:
 - **Checksum** (`sum8`): `sum(all preceding bytes) & 0xFF`.
 - `cmd_prefix` / `resp_prefix`: hex prefixes for the codec (`"08ee000000"` / `"09ff000001"`).
 
-Only `rfcomm` channels with `framing: soundcore_v1` are driven today. `ble_gatt` and `aacp`
-are reserved transport slots for future expansion; a function that names one of those channels
-will gracefully degrade (see [graceful degrade](#graceful-degrade)).
+`rfcomm` channels with `framing: soundcore_v1` and `aacp` channels with `framing: aap_v1`
+are supported alongside `sony_mdrv2`. `ble_gatt` is a reserved transport slot; a function that names a `ble_gatt`
+channel will gracefully degrade (see [graceful degrade](#graceful-degrade)).
 
 ### protocol (sony_mdrv2)
 
@@ -171,6 +179,10 @@ Each function is one user-facing capability.
 | `capability` | string | OpenSCQ30 module name for provenance. |
 | `options[]` | array | For `multitoggle` / `list`: `{id, label, icon?, label_i18n?}`. |
 | `range` | object | For `slider`: `{min, max, step, unit?}`. |
+| `feature` | string | Hex AAP feature byte for a control, e.g. `"0d"` for noise mode or `"2E"` for adaptive strength. |
+| `battery_layout` | object | Maps hex AAP component IDs to battery roles, e.g. `{"04":"left","02":"right","08":"case"}`. |
+| `min` / `max` / `step` | int | For `level`: flat bounds/step (distinct from `slider`'s nested `range`). |
+| `local` | bool | `true` when the control has no `set`/`read` protocol frame at all — handled entirely on-device (a behavior toggle gated by the SystemUI broker, e.g. `auto_pause`; or, for `text`, a plain local API call, e.g. `rename` via `BluetoothDevice.setAlias`). |
 | `set` | object | How to write the value. See [set](#set). |
 | `read` | object | How to read the current value. See [read](#read). |
 | `inject` | `"auto"` / `true` / `false` | Controls injectability. See [injectability](#type--injectability). |
@@ -189,6 +201,8 @@ Each function is one user-facing capability.
 | `toggle` | `ActionSwitchPreference` (Switch) | Yes. |
 | `list` | no native list pref in the configurable fragment | No (`no-native-list`) — in-app screen only. |
 | `slider` | no slider in the configurable fragment | No (`no-native-slider`) — in-app screen only. |
+| `level` | no slider in the configurable fragment | No (`no-native-slider`) — in-app screen only; AAP feature-byte control (e.g. AirPods adaptive-audio strength). |
+| `text` | no text input in the configurable fragment | No — in-app screen only; typically `local:true` (e.g. rename via `BluetoothDevice.setAlias`, no protocol frame). |
 | `info` | `FooterPreference` / read-only row | Display-only (`inject:false`). |
 
 `inject: "auto"` applies these rules automatically. Set `inject: false` (with
@@ -232,6 +246,7 @@ A control with no usable `read` block stays optimistic (shows the last value it 
 | field | meaning |
 |---|---|
 | `command` | Hex command id sent as a read request. Functions that share a `command` are read **once** and decoded together (many Soundcore controls report in a single `0101` status packet). |
+| `notify_opcode` | Hex opcode for inbound notifications on push transports such as `aacp`. |
 | `response_command` | Hex command id to match in the device reply. Defaults to `command`. |
 | `state_byte_index` | Byte offset — **relative to the start of the matched response packet** — of the byte holding this function's value. `null` when the value can't be read from a single byte (use `match`, or leave unread). |
 | `value_map` | Maps that byte (2-hex-digit, lowercase) → option id (`multitoggle`/`list`) or `on`/`off` (`toggle`). A byte not in the map decodes to "unknown" and the control keeps its optimistic value. |
@@ -294,11 +309,11 @@ rest of the device's functions are unaffected:
 
 | reason code | condition |
 |---|---|
-| `unsupported-transport` | The named channel's `transport` is not driven by the running app version (e.g. `ble_gatt`, `aacp`). |
+| `unsupported-transport` | The named channel's `transport` is not driven by the running app version (e.g. `ble_gatt`). |
 | `unsupported-surface` | The function's `ui.surfaces` contains a surface the active platform's `inject.surfaces` doesn't include. |
 | `unrenderable-type` | The `type` cannot be rendered as a native preference on the active platform (e.g. `list`, `slider` on Pixel). |
 
-The `schema_version` range check ([3, 3]) is the last-resort gate for structural breaks — a
+The `schema_version` range check ([3, 4]) is the last-resort gate for structural breaks — a
 manifest with an out-of-range version is dropped entirely, not partially.
 
 ---

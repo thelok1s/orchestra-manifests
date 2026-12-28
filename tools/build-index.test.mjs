@@ -30,6 +30,11 @@ test('buildIndex groups by manufacturer dir and digests devices', () => {
   assert.match(sop.sha256, /^[0-9a-f]{64}$/);
   assert.equal(sop.url, 'manifests/anker-soundcore/soundcore-space-one-pro.json');
   assert.ok(sop.match.name_regex, 'match block copied');
+  assert.equal(sop.name_regex, sop.match.name_regex);
+  const pro = idx.manufacturers.flatMap(g => g.devices).find(d => d.id === 'airpods-pro-2');
+  assert.equal(pro.device_type, 'tws');
+  assert.ok(pro.revision >= 11);
+  assert.equal(pro.name_regex, pro.match.name_regex);
 });
 
 test('buildIndex rejects an invalid manifest', () => {
