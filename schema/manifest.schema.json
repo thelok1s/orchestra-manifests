@@ -90,7 +90,8 @@
             "enum": [
               "rfcomm",
               "ble_gatt",
-              "aacp"
+              "aacp",
+              "sony_mdrv2"
             ]
           },
           "uuid": {
